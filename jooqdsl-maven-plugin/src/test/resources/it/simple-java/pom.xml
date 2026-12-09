@@ -22,9 +22,9 @@
         <!-- Database -->
         <postgresql.version>42.7.10</postgresql.version>
         <postgresql-engine.version>16.11</postgresql-engine.version>
-        <testcontainers.version>2.0.3</testcontainers.version>
+        <testcontainers.version>2.0.5</testcontainers.version>
         <jooqdsl.version>@project.version@</jooqdsl.version>
-        <jooq.version>3.20.11</jooq.version>
+        <jooq.version>3.21.10</jooq.version>
 
         <!-- Plugins -->
         <build-helper-maven-plugin.version>3.6.1</build-helper-maven-plugin.version>
