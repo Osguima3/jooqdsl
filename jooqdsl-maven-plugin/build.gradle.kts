@@ -61,6 +61,9 @@ dependencies {
     implementation(libs.mojo.executor)
     implementation(libs.jakarta.xml.bind.api)
 
+    // mojo-executor brings 3.0.24, affected by GHSA-6fmv-xxpf-w3cw
+    runtimeOnly(libs.plexus.utils)
+
     compileOnly(libs.bundles.maven.plugin)
 
     // Test dependencies
@@ -71,6 +74,11 @@ dependencies {
 
     testRuntimeOnly(libs.bundles.testing.runtime)
     testRuntimeOnly(libs.slf4j.simple)
+
+    constraints {
+        // Maven brings 33.6.0, affected by GHSA-xxph-c9ww-hj94
+        testImplementation(libs.guava)
+    }
 }
 
 // Configure test task to publish to maven local first for integration tests
