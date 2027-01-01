@@ -1,5 +1,6 @@
 package io.github.osguima3.jooqdsl.maven
 
+import io.github.osguima3.jooqdsl.it.IntegrationProjects
 import org.apache.maven.cli.MavenCli
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -33,27 +34,7 @@ class MavenPluginIntegrationTest {
             assertThat(output).contains("BUILD SUCCESS")
             assertThat(output).contains("generate-jooq")
 
-            val regex = """public final TableField<TestRecord, (.+?)> (\w+) =""".toRegex()
-            val actual = getTableFile("io/github/osguima3/jooqdsl/it/simplejava/model", "Test.java")
-            val fields = actual.mapNotNull { regex.find(it.trim())?.destructured }
-                .map { (fieldType, fieldName) -> fieldType to fieldName }
-            assertThat(fields)
-                .withFailMessage { "Fields not found. File content: ${actual.joinToString("\n")}" }
-                .isNotEmpty
-
-            assertThat(fields).containsExactly(
-                "Integer" to "INT",
-                "String" to "STRING",
-                "BigDecimal" to "BIG_DECIMAL",
-                "StringValueObject" to "VALUE_OBJECT",
-                "InstantValueObject" to "INSTANT_OBJECT",
-                "String" to "JSON",
-                "CustomEnum" to "CUSTOM_ENUM",
-                "StringEnum" to "STRING_ENUM",
-                "DateValueObject" to "COMPOSITE",
-                "Date" to "CONVERTER",
-                "String" to "CUSTOM",
-            )
+            IntegrationProjects.assertSimpleJavaModel(generatedSources())
         }
 
     @Test
@@ -63,44 +44,24 @@ class MavenPluginIntegrationTest {
             assertThat(output).contains("BUILD SUCCESS")
             assertThat(output).contains("generate-jooq")
 
-            val regex = """val (\w+): TableField<TestRecord, (.+?)\?> =""".toRegex()
-            val actual = getTableFile("io/github/osguima3/jooqdsl/it/multimodule/app/model", "Test.kt", "app")
-            val fields = actual.mapNotNull { regex.find(it.trim())?.destructured }
-                .map { (fieldName, fieldType) -> fieldType to fieldName }
-            assertThat(fields)
-                .withFailMessage { "Fields not found. File content: ${actual.joinToString("\n")}" }
-                .isNotEmpty
-
-            assertThat(fields).containsExactly(
-                "Int" to "INT",
-                "String" to "STRING",
-                "BigDecimal" to "BIG_DECIMAL",
-                "StringValueObject" to "VALUE_OBJECT",
-                "InstantValueObject" to "INSTANT_OBJECT",
-                "String" to "JSON",
-                "CustomEnum" to "CUSTOM_ENUM",
-                "StringEnum" to "STRING_ENUM",
-                "DateValueObject" to "COMPOSITE",
-                "Date" to "CONVERTER",
-                "String" to "CUSTOM",
-            )
+            IntegrationProjects.assertMultiModuleModel(generatedSources("app"))
         }
 
     fun runTest(tempDir: Path, testProjectName: String, vararg goals: String, block: MavenResult.() -> Unit) {
-        val sourceDir = File(
+        val buildFiles = File(
             javaClass.getResource("/it/$testProjectName")?.toURI()
                 ?: error("IT project not found: $testProjectName")
         )
 
-        val workingDir = tempDir.resolve(testProjectName).toFile()
-        sourceDir.copyRecursively(workingDir, overwrite = true)
-        replacePlaceholders(workingDir)
+        val workingDir = IntegrationProjects.setUp(
+            testProjectName,
+            buildFiles,
+            tempDir.resolve(testProjectName).toFile(),
+            projectVersion,
+        )
         val result = runMaven(workingDir, goals)
         block(result)
     }
-
-    private fun replacePlaceholders(directory: File) = directory.walkTopDown().filter { it.name == "pom.xml" }
-        .forEach { it.writeText(it.readText().replace("@project.version@", projectVersion)) }
 
     private fun runMaven(workingDir: File, args: Array<out String>): MavenResult {
         System.setProperty("maven.multiModuleProjectDirectory", workingDir.absolutePath)
@@ -122,17 +83,8 @@ class MavenPluginIntegrationTest {
         )
     }
 
-    private fun MavenResult.getTableFile(packagePath: String, fileName: String, subModule: String = ""): List<String> {
-        val modulePrefix = if (subModule.isNotEmpty()) "$subModule/" else ""
-        val packageFolder = workingDir.resolve("${modulePrefix}target/generated-sources/jooq/$packagePath")
-        val file = packageFolder.resolve("tables/$fileName")
-        assertThat(file).withFailMessage {
-            "Expected generated file not found: ${file.absolutePath}\n Generated files:\n" +
-                packageFolder.walkTopDown().filter { it.isFile }.joinToString("\n") { it.absolutePath }
-        }.exists().isFile()
-
-        return file.readText().lines()
-    }
+    private fun MavenResult.generatedSources(subModule: String = ""): File =
+        workingDir.resolve(subModule).resolve("target/generated-sources/jooq")
 
     data class MavenResult(
         val workingDir: File,
