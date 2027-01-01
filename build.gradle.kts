@@ -75,8 +75,8 @@ subprojects {
     }
 }
 
-// The plugins are tested against the projects in integration-tests
-configure(listOf(project(":jooqdsl-maven-plugin"))) {
+// The Maven and Gradle plugins are tested against the same projects
+configure(listOf(project(":jooqdsl-maven-plugin"), project(":jooqdsl-gradle-plugin"))) {
     val projects = rootProject.layout.projectDirectory.dir("integration-tests/projects")
 
     the<SourceSetContainer>().named("test") {
