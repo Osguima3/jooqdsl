@@ -9,7 +9,7 @@ dependencies {
     implementation(kotlin("script-runtime"))
     implementation("tools.jackson.core:jackson-databind:3.3.0")
     implementation("tools.jackson.module:jackson-module-kotlin:3.3.0")
-    implementation("org.postgresql:postgresql:42.7.10")
+    implementation("org.postgresql:postgresql:42.7.12")
     implementation("io.github.osguima3.jooqdsl:jooqdsl-model:@project.version@")
     implementation("org.jooq:jooq:3.21.10")
 

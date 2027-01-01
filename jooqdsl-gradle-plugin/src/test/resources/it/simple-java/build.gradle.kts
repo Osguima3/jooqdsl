@@ -20,7 +20,7 @@ repositories {
 
 dependencies {
     implementation("jakarta.annotation:jakarta.annotation-api:3.0.0")
-    implementation("org.postgresql:postgresql:42.7.10")
+    implementation("org.postgresql:postgresql:42.7.12")
     implementation("io.github.osguima3.jooqdsl:jooqdsl-model:@project.version@")
     implementation("org.jooq:jooq:3.21.10")
 
