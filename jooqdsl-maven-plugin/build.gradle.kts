@@ -62,7 +62,6 @@ dependencies {
     implementation(libs.jakarta.xml.bind.api)
 
     compileOnly(libs.bundles.maven.plugin)
-    compileOnly(libs.bundles.testcontainers)
 
     // Test dependencies
     testImplementation(libs.bundles.testing)

@@ -40,413 +40,256 @@ import io.github.osguima3.jooqdsl.core.types.KotlinEnum
 import io.github.osguima3.jooqdsl.core.types.KotlinInstantValueObject
 import io.github.osguima3.jooqdsl.core.types.KotlinStringValueObject
 import io.github.osguima3.jooqdsl.core.types.KotlinValueObjectWithMethods
+import io.github.osguima3.jooqdsl.core.utils.ArgumentsFrom
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.jooq.codegen.JooqConfigurator
 import org.jooq.meta.jaxb.Configuration
 import org.jooq.meta.jaxb.Database
 import org.jooq.meta.jaxb.ForcedType
 import org.jooq.meta.jaxb.Generator
 import org.jooq.meta.jaxb.Target
-import org.junit.jupiter.api.Nested
-import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Named.named
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments.arguments
+import org.junit.jupiter.params.provider.ArgumentsSource
 import org.junit.jupiter.params.provider.ValueSource
 
 class JooqConfiguratorTest {
 
-    private val tableName = "table"
-    private val fieldName = "field"
-    private val expression = ".*\\.table\\.field"
-    private val sourcePackage = "io.github.osguima3.jooqdsl.core.types"
-    private val targetPackage = "io.github.osguima3.target.package"
-
     private val forcedTypes = mutableListOf<ForcedType>()
+
+    private val context = JooqConfigurator()
 
     private fun buildConfiguration(generatorName: String): Configuration = Configuration().apply {
         generator = Generator().apply {
             name = generatorName
             database = Database().also { it.forcedTypes = forcedTypes }
-            target = Target().apply { packageName = targetPackage }
+            target = Target().apply { packageName = TARGET_PACKAGE }
         }
     }
 
-    private val context = JooqConfigurator()
+    @ParameterizedTest
+    @ValueSource(strings = [DEFAULT_GENERATOR, JAVA_GENERATOR, KOTLIN_GENERATOR])
+    fun `should not configure skipped definitions`(generatorName: String) {
+        configure(SkippedDefinition, buildConfiguration(generatorName))
 
-    @Nested
-    inner class Java {
-
-        @ParameterizedTest
-        @ValueSource(strings = ["org.jooq.codegen.DefaultGenerator", "org.jooq.codegen.JavaGenerator"])
-        fun `should not configure skipped definitions`(generatorName: String) {
-            val definition = SkippedDefinition
-
-            configure(definition, buildConfiguration(generatorName))
-
-            assertThat(forcedTypes).isEmpty()
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = ["org.jooq.codegen.DefaultGenerator", "org.jooq.codegen.JavaGenerator"])
-        fun `should correctly configure enum`(generatorName: String) {
-            val definition = EnumDefinition(KotlinEnum::class)
-
-            configure(definition, buildConfiguration(generatorName))
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.KotlinEnum"
-                it.converter = "new org.jooq.impl.EnumConverter<>(" +
-                    "$targetPackage.enums.KotlinEnum.class, KotlinEnum.class)"
-            })
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = ["org.jooq.codegen.DefaultGenerator", "org.jooq.codegen.JavaGenerator"])
-        fun `should correctly configure enum with custom database type`(generatorName: String) {
-            val definition = EnumDefinition(KotlinEnum::class, "String")
-
-            configure(definition, buildConfiguration(generatorName))
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.KotlinEnum"
-                it.converter = "new org.jooq.impl.EnumConverter<>(String.class, KotlinEnum.class)"
-            })
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = ["org.jooq.codegen.DefaultGenerator", "org.jooq.codegen.JavaGenerator"])
-        fun `should correctly configure instant`(generatorName: String) {
-            val definition = InstantConverterDefinition
-
-            configure(definition, buildConfiguration(generatorName))
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "java.time.Instant"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "java.time.OffsetDateTime.class, Instant.class, " +
-                    "java.time.OffsetDateTime::toInstant, " +
-                    "i -> java.time.OffsetDateTime.ofInstant(i, java.time.ZoneOffset.UTC))"
-            })
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = ["org.jooq.codegen.DefaultGenerator", "org.jooq.codegen.JavaGenerator"])
-        fun `should correctly configure class value object`(generatorName: String) {
-            val definition = ValueObjectDefinition(JavaValueObject::class)
-
-            configure(definition, buildConfiguration(generatorName))
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.JavaValueObject"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "java.lang.String.class, JavaValueObject.class, " +
-                    "JavaValueObject::new, JavaValueObject::getValue)"
-            })
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = ["org.jooq.codegen.DefaultGenerator", "org.jooq.codegen.JavaGenerator"])
-        fun `should correctly configure value object with additional methods`(generatorName: String) {
-            val definition = ValueObjectDefinition(JavaValueObjectWithMethods::class)
-
-            configure(definition, buildConfiguration(generatorName))
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.JavaValueObjectWithMethods"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "java.lang.String.class, JavaValueObjectWithMethods.class, " +
-                    "JavaValueObjectWithMethods::new, JavaValueObjectWithMethods::getValue)"
-            })
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = ["org.jooq.codegen.DefaultGenerator", "org.jooq.codegen.JavaGenerator"])
-        fun `should correctly configure record`(generatorName: String) {
-            val definition = ValueObjectDefinition(JavaRecord::class)
-
-            configure(definition, buildConfiguration(generatorName))
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.JavaRecord"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "java.lang.String.class, JavaRecord.class, " +
-                    "JavaRecord::new, JavaRecord::value)"
-            })
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = ["org.jooq.codegen.DefaultGenerator", "org.jooq.codegen.JavaGenerator"])
-        fun `should correctly configure record with additional methods`(generatorName: String) {
-            val definition = ValueObjectDefinition(JavaRecordWithMethods::class)
-
-            configure(definition, buildConfiguration(generatorName))
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.JavaRecordWithMethods"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "java.lang.String.class, JavaRecordWithMethods.class, " +
-                    "JavaRecordWithMethods::new, JavaRecordWithMethods::value)"
-            })
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = ["org.jooq.codegen.DefaultGenerator", "org.jooq.codegen.JavaGenerator"])
-        fun `should correctly configure converter`(generatorName: String) {
-            val definition = SimpleConverterDefinition(Int::class, String::class, KotlinConverter::class)
-
-            configure(definition, buildConfiguration(generatorName))
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "java.lang.String"
-                it.converter = "org.jooq.Converter.ofNullable(java.lang.Integer.class, String.class, " +
-                    "$sourcePackage.KotlinConverter.INSTANCE::from, $sourcePackage.KotlinConverter.INSTANCE::to)"
-            })
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = ["org.jooq.codegen.DefaultGenerator", "org.jooq.codegen.JavaGenerator"])
-        fun `should correctly configure composite value object + instant`(generatorName: String) {
-            val definition = CompositeDefinition(
-                InstantConverterDefinition,
-                ValueObjectDefinition(KotlinInstantValueObject::class)
-            )
-
-            configure(definition, buildConfiguration(generatorName))
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.KotlinInstantValueObject"
-                it.converter = "org.jooq.Converters.of(" +
-                    "org.jooq.Converter.ofNullable(java.time.OffsetDateTime.class, java.time.Instant.class, " +
-                    "java.time.OffsetDateTime::toInstant, " +
-                    "i -> java.time.OffsetDateTime.ofInstant(i, java.time.ZoneOffset.UTC)), " +
-                    "org.jooq.Converter.ofNullable(java.time.Instant.class, KotlinInstantValueObject.class, " +
-                    "KotlinInstantValueObject::new, KotlinInstantValueObject::getValue))"
-            })
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = ["org.jooq.codegen.DefaultGenerator", "org.jooq.codegen.JavaGenerator"])
-        fun `should correctly configure composite value object + converter`(generatorName: String) {
-            val definition = CompositeDefinition(
-                SimpleConverterDefinition(Int::class, String::class, JavaConverter::class),
-                ValueObjectDefinition(JavaValueObject::class)
-            )
-
-            configure(definition, buildConfiguration(generatorName))
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.JavaValueObject"
-                it.converter = "org.jooq.Converters.of(" +
-                    "org.jooq.Converter.ofNullable(java.lang.Integer.class, java.lang.String.class, " +
-                    "$sourcePackage.JavaConverter.INSTANCE::from, " +
-                    "$sourcePackage.JavaConverter.INSTANCE::to), " +
-                    "org.jooq.Converter.ofNullable(java.lang.String.class, JavaValueObject.class, " +
-                    "JavaValueObject::new, JavaValueObject::getValue))"
-            })
-        }
+        assertThat(forcedTypes).isEmpty()
     }
 
-    @Nested
-    inner class Kotlin {
+    @ParameterizedTest(name = "{0}: {1}")
+    @ArgumentsSource(JavaDefinitions::class)
+    @ArgumentsSource(KotlinDefinitions::class)
+    fun `should correctly configure definition`(
+        generatorName: String,
+        definition: FieldDefinition,
+        userType: String,
+        converter: String,
+    ) {
+        configure(definition, buildConfiguration(generatorName))
 
-        private val configuration = buildConfiguration("org.jooq.codegen.KotlinGenerator")
+        assertThat(forcedTypes).containsExactly(
+            ForcedType().also {
+                it.includeExpression = ".*\\.$TABLE_NAME\\.$FIELD_NAME"
+                it.userType = userType
+                it.converter = converter
+            },
+        )
+    }
 
-        @Test
-        fun `should not configure skipped definitions`() {
-            val definition = SkippedDefinition
+    @ParameterizedTest
+    @ValueSource(strings = ["org.jooq.codegen.Scala3Generator", "org.jooq.codegen.XMLGenerator"])
+    fun `should reject unsupported languages`(generatorName: String) {
+        val configuration = buildConfiguration(generatorName)
 
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).isEmpty()
-        }
-
-        @Test
-        fun `should correctly configure enum`() {
-            val definition = EnumDefinition(KotlinEnum::class)
-
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.KotlinEnum"
-                it.converter = "org.jooq.impl.EnumConverter(" +
-                    "$targetPackage.enums.KotlinEnum::class.java, KotlinEnum::class.java)"
-            })
-        }
-
-        @Test
-        fun `should correctly configure enum with custom database type`() {
-            val definition = EnumDefinition(KotlinEnum::class, "String")
-
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.KotlinEnum"
-                it.converter = "org.jooq.impl.EnumConverter(String::class.java, KotlinEnum::class.java)"
-            })
-        }
-
-        @Test
-        fun `should correctly configure instant`() {
-            val definition = InstantConverterDefinition
-
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "java.time.Instant"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "java.time.OffsetDateTime::class.java, Instant::class.java, " +
-                    "java.time.OffsetDateTime::toInstant, " +
-                    "{ java.time.OffsetDateTime.ofInstant(it, java.time.ZoneOffset.UTC) })"
-            })
-        }
-
-        @Test
-        fun `should correctly configure java value object`() {
-            val definition = ValueObjectDefinition(JavaValueObject::class)
-
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.JavaValueObject"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "String::class.java, JavaValueObject::class.java, " +
-                    "::JavaValueObject, JavaValueObject::value)"
-            })
-        }
-
-        @Test
-        fun `should correctly configure java record`() {
-            val definition = ValueObjectDefinition(JavaRecord::class)
-
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.JavaRecord"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "String::class.java, JavaRecord::class.java, " +
-                    "::JavaRecord, JavaRecord::value)"
-            })
-        }
-
-        @Test
-        fun `should correctly configure kotlin value object`() {
-            val definition = ValueObjectDefinition(KotlinStringValueObject::class)
-
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.KotlinStringValueObject"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "String::class.java, KotlinStringValueObject::class.java, " +
-                    "::KotlinStringValueObject, KotlinStringValueObject::value)"
-            })
-        }
-
-        @Test
-        fun `should correctly configure kotlin value object for big decimal`() {
-            val definition = ValueObjectDefinition(KotlinBigDecimalValueObject::class)
-
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.KotlinBigDecimalValueObject"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "java.math.BigDecimal::class.java, KotlinBigDecimalValueObject::class.java, " +
-                    "::KotlinBigDecimalValueObject, KotlinBigDecimalValueObject::value)"
-            })
-        }
-
-        @Test
-        fun `should correctly configure kotlin value object with additional methods`() {
-            val definition = ValueObjectDefinition(KotlinValueObjectWithMethods::class)
-
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.KotlinValueObjectWithMethods"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "String::class.java, KotlinValueObjectWithMethods::class.java, " +
-                    "::KotlinValueObjectWithMethods, KotlinValueObjectWithMethods::value)"
-            })
-        }
-
-        @Test
-        fun `should correctly configure converter`() {
-            val definition = SimpleConverterDefinition(Int::class, String::class, KotlinConverter::class)
-
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "kotlin.String"
-                it.converter = "org.jooq.Converter.ofNullable(" +
-                    "Int::class.java, String::class.java, " +
-                    "$sourcePackage.KotlinConverter::from, $sourcePackage.KotlinConverter::to)"
-            })
-        }
-
-        @Test
-        fun `should correctly configure composite value object + instant`() {
-            val definition = CompositeDefinition(
-                InstantConverterDefinition,
-                ValueObjectDefinition(KotlinInstantValueObject::class)
-            )
-
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.KotlinInstantValueObject"
-                it.converter = "org.jooq.Converters.of(" +
-                    "org.jooq.Converter.ofNullable(java.time.OffsetDateTime::class.java, " +
-                    "java.time.Instant::class.java, java.time.OffsetDateTime::toInstant, " +
-                    "{ java.time.OffsetDateTime.ofInstant(it, java.time.ZoneOffset.UTC) }), " +
-                    "org.jooq.Converter.ofNullable(java.time.Instant::class.java, " +
-                    "KotlinInstantValueObject::class.java, " +
-                    "::KotlinInstantValueObject, KotlinInstantValueObject::value))"
-            })
-        }
-
-        @Test
-        fun `should correctly configure composite value object + converter`() {
-            val definition = CompositeDefinition(
-                SimpleConverterDefinition(Int::class, String::class, KotlinConverter::class),
-                ValueObjectDefinition(KotlinStringValueObject::class)
-            )
-
-            configure(definition, configuration)
-
-            assertThat(forcedTypes).containsExactly(ForcedType().also {
-                it.includeExpression = expression
-                it.userType = "$sourcePackage.KotlinStringValueObject"
-                it.converter = "org.jooq.Converters.of(" +
-                    "org.jooq.Converter.ofNullable(Int::class.java, String::class.java, " +
-                    "$sourcePackage.KotlinConverter::from, $sourcePackage.KotlinConverter::to), " +
-                    "org.jooq.Converter.ofNullable(String::class.java, KotlinStringValueObject::class.java, " +
-                    "::KotlinStringValueObject, KotlinStringValueObject::value))"
-            })
-        }
+        assertThatThrownBy { context.apply(configuration) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("is not supported by jOOQ DSL")
     }
 
     private fun configure(definition: FieldDefinition, configuration: Configuration) {
-        context.configureField(tableName, fieldName, definition)
+        context.configureField(TABLE_NAME, FIELD_NAME, definition)
         context.apply(configuration)
     }
 }
+
+class JavaDefinitions : ArgumentsFrom(
+    listOf(named("Default", DEFAULT_GENERATOR), named("Java", JAVA_GENERATOR)),
+    listOf(
+        arguments(
+            named("enum", EnumDefinition(KotlinEnum::class)),
+            "$SOURCE_PACKAGE.KotlinEnum",
+            "new org.jooq.impl.EnumConverter<>($TARGET_PACKAGE.enums.KotlinEnum.class, KotlinEnum.class)",
+        ),
+        arguments(
+            named("enum with custom database type", EnumDefinition(KotlinEnum::class, "String")),
+            "$SOURCE_PACKAGE.KotlinEnum",
+            "new org.jooq.impl.EnumConverter<>(String.class, KotlinEnum.class)",
+        ),
+        arguments(
+            named("instant", InstantConverterDefinition),
+            "java.time.Instant",
+            "org.jooq.Converter.ofNullable(java.time.OffsetDateTime.class, Instant.class, " +
+                "java.time.OffsetDateTime::toInstant, " +
+                "i -> java.time.OffsetDateTime.ofInstant(i, java.time.ZoneOffset.UTC))",
+        ),
+        arguments(
+            named("class value object", ValueObjectDefinition(JavaValueObject::class)),
+            "$SOURCE_PACKAGE.JavaValueObject",
+            "org.jooq.Converter.ofNullable(java.lang.String.class, JavaValueObject.class, " +
+                "JavaValueObject::new, JavaValueObject::getValue)",
+        ),
+        arguments(
+            named(
+                "class value object with additional methods",
+                ValueObjectDefinition(JavaValueObjectWithMethods::class),
+            ),
+            "$SOURCE_PACKAGE.JavaValueObjectWithMethods",
+            "org.jooq.Converter.ofNullable(java.lang.String.class, JavaValueObjectWithMethods.class, " +
+                "JavaValueObjectWithMethods::new, JavaValueObjectWithMethods::getValue)",
+        ),
+        arguments(
+            named("record", ValueObjectDefinition(JavaRecord::class)),
+            "$SOURCE_PACKAGE.JavaRecord",
+            "org.jooq.Converter.ofNullable(java.lang.String.class, JavaRecord.class, " +
+                "JavaRecord::new, JavaRecord::value)",
+        ),
+        arguments(
+            named("record with additional methods", ValueObjectDefinition(JavaRecordWithMethods::class)),
+            "$SOURCE_PACKAGE.JavaRecordWithMethods",
+            "org.jooq.Converter.ofNullable(java.lang.String.class, JavaRecordWithMethods.class, " +
+                "JavaRecordWithMethods::new, JavaRecordWithMethods::value)",
+        ),
+        arguments(
+            named(
+                "converter",
+                SimpleConverterDefinition(Int::class, String::class, KotlinConverter::class),
+            ),
+            "java.lang.String",
+            "org.jooq.Converter.ofNullable(java.lang.Integer.class, String.class, " +
+                "$SOURCE_PACKAGE.KotlinConverter.INSTANCE::from, $SOURCE_PACKAGE.KotlinConverter.INSTANCE::to)",
+        ),
+        arguments(
+            named(
+                "composite value object + instant",
+                CompositeDefinition(InstantConverterDefinition, ValueObjectDefinition(KotlinInstantValueObject::class)),
+            ),
+            "$SOURCE_PACKAGE.KotlinInstantValueObject",
+            "org.jooq.Converters.of(" +
+                "org.jooq.Converter.ofNullable(java.time.OffsetDateTime.class, java.time.Instant.class, " +
+                "java.time.OffsetDateTime::toInstant, " +
+                "i -> java.time.OffsetDateTime.ofInstant(i, java.time.ZoneOffset.UTC)), " +
+                "org.jooq.Converter.ofNullable(java.time.Instant.class, KotlinInstantValueObject.class, " +
+                "KotlinInstantValueObject::new, KotlinInstantValueObject::getValue))",
+        ),
+        arguments(
+            named(
+                "composite value object + converter",
+                CompositeDefinition(
+                    SimpleConverterDefinition(Int::class, String::class, JavaConverter::class),
+                    ValueObjectDefinition(JavaValueObject::class),
+                ),
+            ),
+            "$SOURCE_PACKAGE.JavaValueObject",
+            "org.jooq.Converters.of(" +
+                "org.jooq.Converter.ofNullable(java.lang.Integer.class, java.lang.String.class, " +
+                "$SOURCE_PACKAGE.JavaConverter.INSTANCE::from, $SOURCE_PACKAGE.JavaConverter.INSTANCE::to), " +
+                "org.jooq.Converter.ofNullable(java.lang.String.class, JavaValueObject.class, " +
+                "JavaValueObject::new, JavaValueObject::getValue))",
+        ),
+    ),
+)
+
+class KotlinDefinitions : ArgumentsFrom(
+    listOf(named("Kotlin", KOTLIN_GENERATOR)),
+    listOf(
+        arguments(
+            named("enum", EnumDefinition(KotlinEnum::class)),
+            "$SOURCE_PACKAGE.KotlinEnum",
+            "org.jooq.impl.EnumConverter($TARGET_PACKAGE.enums.KotlinEnum::class.java, KotlinEnum::class.java)",
+        ),
+        arguments(
+            named("enum with custom database type", EnumDefinition(KotlinEnum::class, "String")),
+            "$SOURCE_PACKAGE.KotlinEnum",
+            "org.jooq.impl.EnumConverter(String::class.java, KotlinEnum::class.java)",
+        ),
+        arguments(
+            named("instant", InstantConverterDefinition),
+            "java.time.Instant",
+            "org.jooq.Converter.ofNullable(java.time.OffsetDateTime::class.java, Instant::class.java, " +
+                "java.time.OffsetDateTime::toInstant, " +
+                "{ java.time.OffsetDateTime.ofInstant(it, java.time.ZoneOffset.UTC) })",
+        ),
+        arguments(
+            named("java value object", ValueObjectDefinition(JavaValueObject::class)),
+            "$SOURCE_PACKAGE.JavaValueObject",
+            "org.jooq.Converter.ofNullable(String::class.java, JavaValueObject::class.java, " +
+                "::JavaValueObject, JavaValueObject::value)",
+        ),
+        arguments(
+            named("java record", ValueObjectDefinition(JavaRecord::class)),
+            "$SOURCE_PACKAGE.JavaRecord",
+            "org.jooq.Converter.ofNullable(String::class.java, JavaRecord::class.java, " +
+                "::JavaRecord, JavaRecord::value)",
+        ),
+        arguments(
+            named("kotlin value object", ValueObjectDefinition(KotlinStringValueObject::class)),
+            "$SOURCE_PACKAGE.KotlinStringValueObject",
+            "org.jooq.Converter.ofNullable(String::class.java, KotlinStringValueObject::class.java, " +
+                "::KotlinStringValueObject, KotlinStringValueObject::value)",
+        ),
+        arguments(
+            named("kotlin value object for big decimal", ValueObjectDefinition(KotlinBigDecimalValueObject::class)),
+            "$SOURCE_PACKAGE.KotlinBigDecimalValueObject",
+            "org.jooq.Converter.ofNullable(java.math.BigDecimal::class.java, KotlinBigDecimalValueObject::class.java, " +
+                "::KotlinBigDecimalValueObject, KotlinBigDecimalValueObject::value)",
+        ),
+        arguments(
+            named("kotlin value object with additional methods", ValueObjectDefinition(KotlinValueObjectWithMethods::class)),
+            "$SOURCE_PACKAGE.KotlinValueObjectWithMethods",
+            "org.jooq.Converter.ofNullable(String::class.java, KotlinValueObjectWithMethods::class.java, " +
+                "::KotlinValueObjectWithMethods, KotlinValueObjectWithMethods::value)",
+        ),
+        arguments(
+            named("converter", SimpleConverterDefinition(Int::class, String::class, KotlinConverter::class)),
+            "kotlin.String",
+            "org.jooq.Converter.ofNullable(Int::class.java, String::class.java, " +
+                "$SOURCE_PACKAGE.KotlinConverter::from, $SOURCE_PACKAGE.KotlinConverter::to)",
+        ),
+        arguments(
+            named("composite value object + instant", CompositeDefinition(InstantConverterDefinition, ValueObjectDefinition(KotlinInstantValueObject::class))),
+            "$SOURCE_PACKAGE.KotlinInstantValueObject",
+            "org.jooq.Converters.of(" +
+                "org.jooq.Converter.ofNullable(java.time.OffsetDateTime::class.java, " +
+                "java.time.Instant::class.java, java.time.OffsetDateTime::toInstant, " +
+                "{ java.time.OffsetDateTime.ofInstant(it, java.time.ZoneOffset.UTC) }), " +
+                "org.jooq.Converter.ofNullable(java.time.Instant::class.java, " +
+                "KotlinInstantValueObject::class.java, " +
+                "::KotlinInstantValueObject, KotlinInstantValueObject::value))",
+        ),
+        arguments(
+            named(
+                "composite value object + converter",
+                CompositeDefinition(
+                    SimpleConverterDefinition(Int::class, String::class, KotlinConverter::class),
+                    ValueObjectDefinition(KotlinStringValueObject::class),
+                ),
+            ),
+            "$SOURCE_PACKAGE.KotlinStringValueObject",
+            "org.jooq.Converters.of(" +
+                "org.jooq.Converter.ofNullable(Int::class.java, String::class.java, " +
+                "$SOURCE_PACKAGE.KotlinConverter::from, $SOURCE_PACKAGE.KotlinConverter::to), " +
+                "org.jooq.Converter.ofNullable(String::class.java, KotlinStringValueObject::class.java, " +
+                "::KotlinStringValueObject, KotlinStringValueObject::value))",
+        ),
+    ),
+)
+
+private const val TABLE_NAME = "table"
+private const val FIELD_NAME = "field"
+private const val SOURCE_PACKAGE = "io.github.osguima3.jooqdsl.core.types"
+private const val TARGET_PACKAGE = "io.github.osguima3.target.package"
+
+private const val DEFAULT_GENERATOR = "org.jooq.codegen.DefaultGenerator"
+private const val JAVA_GENERATOR = "org.jooq.codegen.JavaGenerator"
+private const val KOTLIN_GENERATOR = "org.jooq.codegen.KotlinGenerator"

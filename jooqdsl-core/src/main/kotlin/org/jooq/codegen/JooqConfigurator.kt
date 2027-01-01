@@ -22,7 +22,7 @@ class JooqConfigurator : JooqContext {
 
     fun apply(configuration: Configuration) = configuration.apply {
         val language = generator.getLanguage()
-        forcedTypes.forEach { (expression, definition) -> generator.addForcedType(definition, expression, language) }
+        forcedTypes.forEach { [expression, definition] -> generator.addForcedType(definition, expression, language) }
     }
 
     private fun Generator.addForcedType(definition: ForcedTypeDefinition, expression: String, language: Language) =

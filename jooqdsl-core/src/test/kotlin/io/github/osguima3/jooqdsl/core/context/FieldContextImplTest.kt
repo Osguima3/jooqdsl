@@ -46,16 +46,22 @@ import io.github.osguima3.jooqdsl.core.types.KotlinStringValueObject
 import io.github.osguima3.jooqdsl.core.types.KotlinUnsupportedObject
 import io.github.osguima3.jooqdsl.core.types.KotlinUnsupportedValueObject
 import io.github.osguima3.jooqdsl.core.types.KotlinValueObjectWithMethods
+import io.github.osguima3.jooqdsl.core.utils.ArgumentsFrom
 import io.github.osguima3.jooqdsl.model.context.converter
 import io.github.osguima3.jooqdsl.model.context.valueObject
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments.arguments
+import org.junit.jupiter.params.provider.ArgumentsSource
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
+import kotlin.reflect.KClass
+import io.github.osguima3.jooqdsl.model.converter.Converter as ModelConverter
 
 class FieldContextImplTest {
 
@@ -69,37 +75,10 @@ class FieldContextImplTest {
     @Nested
     inner class `Type (native)` {
 
-        @Test
-        fun `should skip primitive types`() {
-            context.type(Int::class)
-
-            verifyDefinition(SkippedDefinition)
-        }
-
-        @Test
-        fun `should skip boxed primitive types`() {
-            context.type(Integer::class)
-
-            verifyDefinition(SkippedDefinition)
-        }
-
-        @Test
-        fun `should skip BigDecimal type`() {
-            context.type(BigDecimal::class)
-
-            verifyDefinition(SkippedDefinition)
-        }
-
-        @Test
-        fun `should skip String type`() {
-            context.type(String::class)
-
-            verifyDefinition(SkippedDefinition)
-        }
-
-        @Test
-        fun `should skip UUID type`() {
-            context.type(UUID::class)
+        @ParameterizedTest
+        @ArgumentsSource(NativeTypes::class)
+        fun `should skip native types`(type: KClass<*>) {
+            context.type(type)
 
             verifyDefinition(SkippedDefinition)
         }
@@ -115,39 +94,12 @@ class FieldContextImplTest {
     @Nested
     inner class TypeJava {
 
-        @Test
-        fun `should correctly register class value object types`() {
-            context.type(JavaValueObject::class)
+        @ParameterizedTest
+        @ArgumentsSource(JavaValueObjects::class)
+        fun `should correctly register value object types`(type: KClass<*>) {
+            context.type(type)
 
-            verifyDefinition(ValueObjectDefinition(JavaValueObject::class))
-        }
-
-        @Test
-        fun `should correctly register class value object types with additional methods`() {
-            context.type(JavaValueObjectWithMethods::class)
-
-            verifyDefinition(ValueObjectDefinition(JavaValueObjectWithMethods::class))
-        }
-
-        @Test
-        fun `should correctly register record value object types`() {
-            context.type(JavaRecord::class)
-
-            verifyDefinition(ValueObjectDefinition(JavaRecord::class))
-        }
-
-        @Test
-        fun `should correctly register record value object types with additional methods`() {
-            context.type(JavaRecordWithMethods::class)
-
-            verifyDefinition(ValueObjectDefinition(JavaRecordWithMethods::class))
-        }
-
-        @Test
-        fun `should throw IllegalArgumentException if no mapper is available`() {
-            assertThrows<IllegalArgumentException> {
-                context.type(JavaUnsupportedObject::class)
-            }
+            verifyDefinition(ValueObjectDefinition(type))
         }
     }
 
@@ -161,18 +113,12 @@ class FieldContextImplTest {
             verifyDefinition(EnumDefinition(KotlinEnum::class))
         }
 
-        @Test
-        fun `should correctly register value object types`() {
-            context.type(KotlinStringValueObject::class)
+        @ParameterizedTest
+        @ArgumentsSource(KotlinValueObjects::class)
+        fun `should correctly register value object types`(type: KClass<*>) {
+            context.type(type)
 
-            verifyDefinition(ValueObjectDefinition(KotlinStringValueObject::class))
-        }
-
-        @Test
-        fun `should correctly register value object types with additional methods`() {
-            context.type(KotlinValueObjectWithMethods::class)
-
-            verifyDefinition(ValueObjectDefinition(KotlinValueObjectWithMethods::class))
+            verifyDefinition(ValueObjectDefinition(type))
         }
 
         @Test
@@ -183,18 +129,16 @@ class FieldContextImplTest {
                 CompositeDefinition(InstantConverterDefinition, ValueObjectDefinition(KotlinInstantValueObject::class))
             )
         }
+    }
 
-        @Test
-        fun `should throw IllegalArgumentException if no mapper is available`() {
-            assertThrows<IllegalArgumentException> {
-                context.type(KotlinUnsupportedObject::class)
-            }
-        }
+    @Nested
+    inner class TypeUnsupported {
 
-        @Test
-        fun `should throw IllegalArgumentException if no value object mapper is available`() {
+        @ParameterizedTest
+        @ArgumentsSource(UnsupportedTypes::class)
+        fun `should throw IllegalArgumentException if no mapper is available`(type: KClass<*>) {
             assertThrows<IllegalArgumentException> {
-                context.type(KotlinUnsupportedValueObject::class)
+                context.type(type)
             }
         }
     }
@@ -213,8 +157,24 @@ class FieldContextImplTest {
     @Nested
     inner class ValueObject {
 
+        @ParameterizedTest
+        @ArgumentsSource(ValueObjectConverters::class)
+        fun `should correctly register value object type with custom converter`(
+            converter: KClass<out ModelConverter<Int, String>>,
+            type: KClass<*>,
+        ) {
+            context.valueObject(converter, type, Int::class, String::class)
+
+            verifyDefinition(
+                CompositeDefinition(
+                    SimpleConverterDefinition(Int::class, String::class, converter),
+                    ValueObjectDefinition(type)
+                )
+            )
+        }
+
         @Test
-        fun `should correctly register kotlin value object type with custom converter`() {
+        fun `should infer the types of the converter`() {
             context.valueObject(KotlinConverter::class, KotlinStringValueObject::class)
 
             verifyDefinition(
@@ -225,41 +185,14 @@ class FieldContextImplTest {
             )
         }
 
-        @Test
-        fun `should correctly register java class value object type with custom converter`() {
-            context.valueObject(JavaConverter::class, JavaValueObject::class)
-
-            verifyDefinition(
-                CompositeDefinition(
-                    SimpleConverterDefinition(Int::class, String::class, JavaConverter::class),
-                    ValueObjectDefinition(JavaValueObject::class)
-                )
-            )
-        }
-
-        @Test
-        fun `should correctly register java record value object type with custom converter`() {
-            context.valueObject(JavaConverter::class, JavaRecord::class)
-
-            verifyDefinition(
-                CompositeDefinition(
-                    SimpleConverterDefinition(Int::class, String::class, JavaConverter::class),
-                    ValueObjectDefinition(JavaRecord::class)
-                )
-            )
-        }
-
-        @Test
-        fun `should throw IllegalArgumentException if type is not a value type`() {
+        @ParameterizedTest
+        @ArgumentsSource(InvalidValueObjectConverters::class)
+        fun `should throw IllegalArgumentException if type is not a value type matching the converter`(
+            converter: KClass<out ModelConverter<Int, String>>,
+            type: KClass<*>,
+        ) {
             assertThrows<IllegalArgumentException> {
-                context.valueObject(JavaConverter::class, String::class)
-            }
-        }
-
-        @Test
-        fun `should throw IllegalArgumentException if value field type does not match converter from type`() {
-            assertThrows<IllegalArgumentException> {
-                context.valueObject(KotlinConverter::class, KotlinInstantValueObject::class)
+                context.valueObject(converter, type, Int::class, String::class)
             }
         }
     }
@@ -267,31 +200,26 @@ class FieldContextImplTest {
     @Nested
     inner class Converter {
 
+        @ParameterizedTest
+        @ArgumentsSource(Converters::class)
+        fun `should correctly register converter`(converter: KClass<out ModelConverter<Int, String>>) {
+            context.converter(converter, Int::class, String::class)
+
+            verifyDefinition(SimpleConverterDefinition(Int::class, String::class, converter))
+        }
+
         @Test
-        fun `should correctly register Kotlin converter`() {
+        fun `should infer the types of the converter`() {
             context.converter(KotlinConverter::class)
 
             verifyDefinition(SimpleConverterDefinition(Int::class, String::class, KotlinConverter::class))
         }
 
-        @Test
-        fun `should throw IllegalArgumentException if Kotlin converter is not an object`() {
+        @ParameterizedTest
+        @ArgumentsSource(InvalidConverters::class)
+        fun `should throw IllegalArgumentException if converter is not a singleton`(converter: KClass<out ModelConverter<Int, String>>) {
             assertThrows<IllegalArgumentException> {
-                context.converter(KotlinInvalidConverter::class)
-            }
-        }
-
-        @Test
-        fun `should correctly register Java converter`() {
-            context.converter(JavaConverter::class)
-
-            verifyDefinition(SimpleConverterDefinition(Int::class, String::class, JavaConverter::class))
-        }
-
-        @Test
-        fun `should throw IllegalArgumentException if Java converter does not have an INSTANCE singleton field`() {
-            assertThrows<IllegalArgumentException> {
-                context.converter(JavaInvalidConverter::class)
+                context.converter(converter, Int::class, String::class)
             }
         }
     }
@@ -320,3 +248,35 @@ class FieldContextImplTest {
 
     fun verifyDefinition(expected: FieldDefinition) = verify(jooqContext).configureField(tableName, fieldName, expected)
 }
+
+class NativeTypes : ArgumentsFrom(Int::class, Integer::class, BigDecimal::class, String::class, UUID::class)
+
+class JavaValueObjects : ArgumentsFrom(
+    JavaValueObject::class,
+    JavaValueObjectWithMethods::class,
+    JavaRecord::class,
+    JavaRecordWithMethods::class,
+)
+
+class KotlinValueObjects : ArgumentsFrom(KotlinStringValueObject::class, KotlinValueObjectWithMethods::class)
+
+class UnsupportedTypes : ArgumentsFrom(
+    JavaUnsupportedObject::class,
+    KotlinUnsupportedObject::class,
+    KotlinUnsupportedValueObject::class,
+)
+
+class ValueObjectConverters : ArgumentsFrom(
+    arguments(KotlinConverter::class, KotlinStringValueObject::class),
+    arguments(JavaConverter::class, JavaValueObject::class),
+    arguments(JavaConverter::class, JavaRecord::class),
+)
+
+class InvalidValueObjectConverters : ArgumentsFrom(
+    arguments(JavaConverter::class, String::class),
+    arguments(KotlinConverter::class, KotlinInstantValueObject::class),
+)
+
+class Converters : ArgumentsFrom(KotlinConverter::class, JavaConverter::class)
+
+class InvalidConverters : ArgumentsFrom(KotlinInvalidConverter::class, JavaInvalidConverter::class)

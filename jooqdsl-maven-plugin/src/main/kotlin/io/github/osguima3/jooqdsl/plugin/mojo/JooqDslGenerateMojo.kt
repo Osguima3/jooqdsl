@@ -22,6 +22,7 @@
 
 package io.github.osguima3.jooqdsl.plugin.mojo
 
+import io.github.osguima3.jooqdsl.core.generator.generate
 import io.github.osguima3.jooqdsl.core.loader.DefinitionFile
 import io.github.osguima3.jooqdsl.core.loader.ScriptLoadingException
 import io.github.osguima3.jooqdsl.core.loader.loadDefinition
@@ -39,9 +40,7 @@ import org.apache.maven.plugins.annotations.Mojo
 import org.apache.maven.plugins.annotations.Parameter
 import org.apache.maven.plugins.annotations.ResolutionScope
 import org.apache.maven.project.MavenProject
-import org.jooq.codegen.GenerationTool
 import org.jooq.codegen.GenerationTool.DEFAULT_TARGET_DIRECTORY
-import org.jooq.codegen.JooqConfigurator
 import org.jooq.meta.jaxb.Configuration
 import org.jooq.meta.jaxb.Generator
 import org.jooq.meta.jaxb.Jdbc
@@ -122,9 +121,7 @@ class JooqDslGenerateMojo : AbstractMojo() {
 
             container?.start(configuration)
 
-            val configurator = JooqConfigurator()
-            configurator.load(modelDefinition)
-            GenerationTool.generate(configurator.apply(configuration))
+            configuration.generate(modelDefinition)
         } catch (e: ScriptLoadingException) {
             throw MojoExecutionException("Cannot load script", e)
         } catch (e: IllegalArgumentException) {

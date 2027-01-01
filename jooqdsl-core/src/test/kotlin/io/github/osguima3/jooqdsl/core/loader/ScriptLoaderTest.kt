@@ -24,9 +24,11 @@ package io.github.osguima3.jooqdsl.core.loader
 
 import io.github.osguima3.jooqdsl.model.ModelDefinition
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.Disabled
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.io.File
+import java.net.URLClassLoader
 
 class ScriptLoaderTest {
 
@@ -41,6 +43,41 @@ class ScriptLoaderTest {
                 val modelDefinition = fileLoader.loadScript<ModelDefinition>(it)
                 assertThat(modelDefinition.configure).isNotNull
             }
+        }
+
+        @Test
+        fun `should load script from a file`() {
+            val file = File(this::class.java.getResource("/loader/model_definition.kts")!!.toURI())
+
+            assertThat(fileLoader.loadScript<ModelDefinition>(file).configure).isNotNull
+        }
+
+        @Test
+        fun `should load definition relative to a directory`() {
+            val directory = File(this::class.java.getResource("/loader/model_definition.kts")!!.toURI()).parentFile.parentFile
+
+            assertThat("loader/model_definition.kts".loadDefinition(directory).configure).isNotNull
+        }
+
+        @Test
+        fun `should fail when there is no kts engine`() {
+            val contextClassLoader = Thread.currentThread().contextClassLoader
+            Thread.currentThread().contextClassLoader = URLClassLoader(emptyArray(), ClassLoader.getPlatformClassLoader())
+            try {
+                assertThatThrownBy { ScriptLoader() }
+                    .isInstanceOf(IllegalStateException::class.java)
+                    .hasMessage("KTS engine not found")
+            } finally {
+                Thread.currentThread().contextClassLoader = contextClassLoader
+            }
+        }
+
+        @Test
+        fun `should fail with the cause when the script is invalid`() {
+            assertThatThrownBy { fileLoader.loadScript<ModelDefinition>("this is not kotlin".reader()) }
+                .isInstanceOf(ScriptLoadingException::class.java)
+                .hasMessage("Cannot eval script")
+                .hasCauseInstanceOf(Exception::class.java)
         }
     }
 }

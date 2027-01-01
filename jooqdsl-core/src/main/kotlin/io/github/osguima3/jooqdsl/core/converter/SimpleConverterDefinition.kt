@@ -39,8 +39,7 @@ data class SimpleConverterDefinition(
     init {
         if (!converterClass.isObjectType) {
             throw IllegalArgumentException(
-                "Converter $converterClass should be a kotlin `object` " +
-                    "or have an $INSTANCE_FIELD singleton field."
+                "Converter $converterClass should be a kotlin `object` or have an $INSTANCE_FIELD singleton field."
             )
         }
     }
