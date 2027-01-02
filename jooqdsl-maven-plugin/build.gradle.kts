@@ -1,3 +1,9 @@
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
+plugins {
+    alias(libs.plugins.maven.plugin.development)
+}
+
 // Generate version properties file for runtime use
 val generateVersionProperties by tasks.registering {
     val outputDir = layout.buildDirectory.dir("generated/resources")
@@ -18,38 +24,13 @@ sourceSets.main {
     resources.srcDir(generateVersionProperties.map { it.outputs })
 }
 
-// Generate Maven plugin descriptor using Maven Wrapper
-val generateMavenPluginDescriptor by tasks.registering(Exec::class) {
-    dependsOn(tasks.named("classes"))
-
-    description = "Generate Maven plugin descriptor using maven-plugin-plugin"
-    group = "build"
-
-    // Load template from resources and replace placeholders
-    doFirst {
-        val template = file("src/main/resources/descriptor-pom.xml.template").readText()
-        val descriptorPom = file("${layout.buildDirectory.get().asFile}/descriptor-pom.xml")
-
-        descriptorPom.parentFile.mkdirs()
-        descriptorPom.writeText(
-            template
-                .replace("@project.group@", project.group.toString())
-                .replace("@project.name@", project.name)
-                .replace("@project.version@", project.version.toString())
-                .replace("@build.output.directory@", "${layout.buildDirectory.get().asFile}/classes/kotlin/main")
-        )
-    }
-
-    workingDir = layout.buildDirectory.get().asFile
-    commandLine = listOf(
-        rootProject.file(if (System.getProperty("os.name").lowercase().contains("windows")) "mvnw.cmd" else "mvnw").absolutePath,
-        "-f", "descriptor-pom.xml",
-        "${libs.maven.plugin.plugin.get().module}:${libs.maven.plugin.plugin.get().version}:descriptor"
-    )
+mavenPlugin {
+    goalPrefix = "jooqdsl"
 }
 
-tasks.named("jar") {
-    dependsOn(generateMavenPluginDescriptor)
+// The plugin only scans the Java classes directory, but the mojos are written in Kotlin
+tasks.generateMavenPluginDescriptor {
+    classesDirs.from(tasks.named<KotlinCompile>("compileKotlin").flatMap { it.destinationDirectory })
 }
 
 dependencies {
