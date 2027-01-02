@@ -7,17 +7,25 @@ permissions:
 
 jobs:
   build:
+    name: build (Java ${{ matrix.java }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [ 21, 25 ]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      # 21 is the compilation toolchain; the last version listed is the default JDK
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           cache: gradle
           distribution: adopt
-          java-version: 21
+          java-version: |
+            21
+            ${{ matrix.java }}
 
       - name: Build project
-        run: ./gradlew clean build
+        run: ./gradlew clean build -PtestJavaVersion=${{ matrix.java }}

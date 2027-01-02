@@ -1,4 +1,4 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
@@ -21,20 +21,28 @@ subprojects {
     apply(plugin = "org.jetbrains.dokka")
     apply(plugin = "com.vanniktech.maven.publish")
 
-    configure<JavaPluginExtension> {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+    configure<KotlinJvmProjectExtension> {
+        jvmToolchain(21)
     }
 
     tasks.withType<KotlinCompile> {
         compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_17)
             freeCompilerArgs.add("-Xjsr305=strict")
         }
     }
 
+    // Run the tests on another supported JVM with -PtestJavaVersion=<version>
+    val testJavaVersion = providers.gradleProperty("testJavaVersion")
+    val javaToolchains = the<JavaToolchainService>()
+
     tasks.withType<Test> {
         useJUnitPlatform()
+
+        if (testJavaVersion.isPresent) {
+            javaLauncher.set(javaToolchains.launcherFor {
+                languageVersion.set(testJavaVersion.map(JavaLanguageVersion::of))
+            })
+        }
     }
 
     configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
